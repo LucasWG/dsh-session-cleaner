@@ -1,7 +1,7 @@
 {
   "name": "dsh-session-cleaner",
   "version": "0.2.0",
-  "description": "Permanently delete archived DeepSeek Harness sessions from disk, with a confirmation dialog in the sidebar.",
+  "description": "Delete DeepSeek Harness sessions permanently: one, several at once, or a whole workspace with its sessions.",
   "type": "module",
   "main": "index.js",
   "exports": {
@@ -56,5 +56,8 @@
         "@deepseek-ai/dsh-api-session-controller"
       ]
     }
+  },
+  "scripts": {
+    "test": "node --test test/"
   }
 }

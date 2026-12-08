@@ -14,4 +14,4 @@ jobs:
         with:
           node-version: 24
       - name: Unit tests
-        run: node --test test/index.test.js
+        run: npm test

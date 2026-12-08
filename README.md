@@ -2,6 +2,10 @@
 
 **Exclua de verdade as sessões arquivadas do DeepSeek Harness.**
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-4b6bfb)](https://github.com/deepseek-ai/deepseek-harness)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contribuindo)
+
 O Harness só sabe *arquivar* uma conversa: o histórico continua ocupando espaço no
 disco para sempre. Este plugin adiciona a opção que faltava — **Excluir
 permanentemente** — no menu de qualquer sessão arquivada, com confirmação e
@@ -22,6 +26,11 @@ conversas que você já decidiu não querer mais.
 O plugin não altera nenhum pacote do Harness. Ele usa apenas os serviços
 públicos do Host (`sessionPersistence`, `workspaceRegistry`, `sessions`) e uma
 rota autenticada própria.
+
+> O Harness guarda as sessões **neste computador**; ele não sincroniza
+> conversas com a nuvem da DeepSeek. Por isso "apagar do PC" e "apagar do
+> Harness" são a mesma operação — e é exatamente isso que o plugin faz. O
+> histórico do site `chat.deepseek.com` é outra conta e não é afetado.
 
 ## Instalação
 
@@ -130,6 +139,29 @@ turno em execução nunca é interrompido: nesse caso o plugin recusa.
 | A linha continua na lista | Recarregue a página; a lista é atualizada no Host, mas um cliente muito antigo pode manter o cache. |
 
 Os avisos do Host aparecem no log do processo que roda o `dsh`.
+
+## Perguntas frequentes
+
+**Isso apaga a conversa do site da DeepSeek?**
+Não. O Harness é local; o plugin remove os arquivos e referências deste
+computador. O histórico do site é uma conta separada.
+
+**Por que preciso arquivar antes?**
+Arquivar é o único estado em que o Harness garante que a sessão não vai iniciar
+turnos. É a barreira que impede um agente de escrever num log removido.
+
+**Consigo recuperar depois?**
+Não há lixeira. Só restaure um backup de `~/.dsh/` se tiver um.
+
+**Meus anexos e arquivos do projeto somem?**
+Não. Anexos são endereçados por conteúdo e podem ser compartilhados; arquivos
+do projeto pertencem a você, não ao log da conversa.
+
+**Funciona no Windows/macOS?**
+O código usa apenas APIs do Node. A remoção de um diretório com arquivo aberto
+pode falhar no Windows (erro `delete-failed`, nada é perdido); feche a aba ou
+reinicie o Harness e tente de novo. Foi testado em Linux com o DSH
+`0.2.3-alpha.3`.
 
 ## Como funciona
 

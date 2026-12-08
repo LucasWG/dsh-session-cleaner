@@ -44,6 +44,10 @@ Requisitos:
 Instale pelo caminho absoluto da pasta — não copie arquivos para dentro do
 perfil:
 
+```bash
+git clone https://github.com/LucasWG/dsh-session-cleaner.git
+```
+
 ```
 plugin_manager { action: "install_bundle", target: "/caminho/para/dsh-session-cleaner" }
 ```

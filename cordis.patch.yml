@@ -1,0 +1,6 @@
+# Insere o plugin no perfil do DeepSeek Harness.
+# O Node resolve "dsh-session-cleaner" no node_modules do perfil depois da instalação.
+# Ordem das camadas: dsh-base -> este bundle -> cordis.patch.yml do perfil -> --patch do usuário.
+- insert:
+    - id: dsh-session-cleaner
+      name: dsh-session-cleaner

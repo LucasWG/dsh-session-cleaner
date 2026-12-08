@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Limpiador de sesiones",
+    "description": "Elimina permanentemente del disco las sesiones archivadas, incluidos sus registros y referencias de la barra lateral."
+  }
+}

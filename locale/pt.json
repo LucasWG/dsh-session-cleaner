@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Limpeza de sessões",
+    "description": "Apaga permanentemente do disco as sessões arquivadas, incluindo os logs e as referências na barra lateral."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session cleaner",
+    "description": "Permanently deletes archived sessions from disk, including their logs and sidebar references."
+  }
+}

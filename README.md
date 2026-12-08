@@ -93,8 +93,8 @@ confirme. Se a sessão não estiver arquivada, o plugin a arquiva antes de apaga
 
 ### Várias sessões de uma vez
 
-Clique em **Gerenciar sessões** no pé da barra lateral. O diálogo lista as
-sessões com caixas de seleção, filtro **Arquivadas / Todas**, **Selecionar
+Abra o menu `…` de qualquer sessão e escolha **Excluir várias sessões…**. O
+diálogo lista as sessões com caixas de seleção, filtro **Arquivadas / Todas**, **Selecionar
 todas** e a contagem. Selecione o que não quer mais, clique em **Excluir N
 sessão(ões)…** e confirme.
 
@@ -168,7 +168,7 @@ e os anexos não são tocados.**
 
 | Sintoma | Causa provável |
 |---|---|
-| O botão **Gerenciar sessões** não aparece | O bundle não carregou; reinicie o Harness e recarregue a página. |
+| **Excluir várias sessões…** não aparece no menu | O bundle não carregou; reinicie o Harness e recarregue a página. |
 | A linha some e volta no próximo start | O log foi apagado e o Host antigo ainda a tinha em memória; é só até reiniciar. |
 | “A sessão ainda tem um turno em execução” | Espere o turno terminar; o plugin nunca interrompe trabalho. |
 | “A sessão ainda tem trabalho em andamento” | Pare o job ou a tarefa agendada antes de excluir. |
@@ -254,7 +254,7 @@ workspaces that the product itself can only archive or unregister.
 
 It adds **Delete permanently** to every session menu (any session, archived or
 not), **Delete Workspace and sessions** to every workspace menu, and a bulk
-manager in the sidebar footer to select and delete several sessions at once.
+manager (from any session menu) to select and delete several sessions at once.
 Before deleting, the Host archives the session (so no new turn can start), then
 removes the JSONL log directories (including subagent sessions), the
 projection-cache records, and every sidebar reference. Project folders,

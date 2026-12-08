@@ -24,6 +24,7 @@ window.__ModuleLoader__.load({
     /** Copy for both menus, the dialog, and every stable failure code. */
     const en = {
       'menu.deleteSession': 'Delete permanently',
+      'menu.manageSessions': 'Delete several sessions…',
       'menu.deleteWorkspace': 'Delete Workspace and sessions…',
       'session.title': 'Delete this session permanently?',
       'session.desc': '“{title}” and its subagent sessions will be removed from this computer. This cannot be undone.',
@@ -67,6 +68,7 @@ window.__ModuleLoader__.load({
     }
     const pt = {
       'menu.deleteSession': 'Excluir permanentemente',
+      'menu.manageSessions': 'Excluir várias sessões…',
       'menu.deleteWorkspace': 'Excluir espaço de trabalho e sessões…',
       'session.title': 'Excluir esta sessão permanentemente?',
       'session.desc': '“{title}” e suas sessões de subagente serão removidas deste computador. Não é possível desfazer.',
@@ -110,6 +112,7 @@ window.__ModuleLoader__.load({
     }
     const es = {
       'menu.deleteSession': 'Eliminar permanentemente',
+      'menu.manageSessions': 'Eliminar varias sesiones…',
       'menu.deleteWorkspace': 'Eliminar espacio de trabajo y sesiones…',
       'session.title': '¿Eliminar esta sesión permanentemente?',
       'session.desc': '«{title}» y sus sesiones de subagente se eliminarán de este equipo. Esta acción no se puede deshacer.',
@@ -153,6 +156,7 @@ window.__ModuleLoader__.load({
     }
     const zh = {
       'menu.deleteSession': '永久删除',
+      'menu.manageSessions': '删除多个会话…',
       'menu.deleteWorkspace': '删除工作区及其会话…',
       'session.title': '永久删除此会话？',
       'session.desc': '“{title}”及其子智能体会话将从这台电脑上删除，且无法恢复。',
@@ -197,43 +201,6 @@ window.__ModuleLoader__.load({
 
     const STYLES = `
       .dsc-ghost-row { display: none !important; }
-      .dsc-manage {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        box-sizing: border-box;
-        width: 100%;
-        height: 34px;
-        margin: 0;
-        padding: 0 8px;
-        border: 0;
-        border-radius: var(--dsw-radius-sm, 6px);
-        background: transparent;
-        color: var(--dsw-alias-label-secondary, #555);
-        font: inherit;
-        font-size: 13px;
-        line-height: 18px;
-        text-align: left;
-        cursor: pointer;
-        overflow: hidden;
-        white-space: nowrap;
-      }
-      .dsc-manage:hover {
-        background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.05));
-        color: var(--dsw-alias-label-primary, #111);
-      }
-      .dsc-manage-label {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .dsc-manage.dsc-manage-rail {
-        justify-content: center;
-        width: 30px;
-        height: 30px;
-        margin: 4px auto 0;
-        padding: 0;
-      }
       .dsc-manager {
         width: min(620px, 100%);
         max-height: min(78vh, 760px);
@@ -940,25 +907,6 @@ window.__ModuleLoader__.load({
             }, translate('manager.delete', { n: selected.size })))))
         }
 
-        /**
-         * Sidebar-footer entry that opens the bulk manager.
-         * @param props - footer owner share and the bound locale seat.
-         * @returns the manage button.
-         */
-        function ManageRow(props) {
-          const wide = !props || props.wide !== false
-          const translate = props && props.t ? props.t : t
-          return h('button', {
-            type: 'button',
-            className: wide ? 'dsc-manage' : 'dsc-manage dsc-manage-rail',
-            title: translate('manager.open'),
-            'aria-label': translate('manager.open'),
-            onClick: () => { managerOpen.set(true) },
-          },
-          h(TrashIcon, { size: 16 }),
-          wide ? h('span', { className: 'dsc-manage-label' }, translate('manager.open')) : null)
-        }
-
         // The icon slot renders one glyph by key; both menu actions name it.
         ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
           name: 'contextMenu.icon',
@@ -978,12 +926,6 @@ window.__ModuleLoader__.load({
           order: 901,
           locale: NS,
         }, ManagerDialog))
-        ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
-          name: 'sidebar.footer.action',
-          id: 'dsh-session-cleaner.manage',
-          order: 0,
-          locale: NS,
-        }, ManageRow))
 
         ctx.effect(() => ctx.contextMenus.register({
           id: 'dsh-session-cleaner.delete',
@@ -999,6 +941,19 @@ window.__ModuleLoader__.load({
             run: () => { pending.set({ kind: 'session', sessionId, displayTitle }) },
           }],
         }), 'dsh-session-cleaner: session menu action')
+
+        ctx.effect(() => ctx.contextMenus.register({
+          id: 'dsh-session-cleaner.manage',
+          target: 'session',
+          order: 710,
+          observe: () => [ctx.locale],
+          resolve: () => [{
+            id: 'dsh-session-cleaner.manage',
+            label: t('menu.manageSessions'),
+            icon: { key: 'session-cleaner.trash' },
+            run: () => { managerOpen.set(true) },
+          }],
+        }), 'dsh-session-cleaner: manage menu action')
 
         ctx.effect(() => ctx.contextMenus.register({
           id: 'dsh-session-cleaner.delete-workspace',

@@ -17,10 +17,9 @@ function source(value) {
   return { getSnapshot: () => value, subscribe: () => () => {} }
 }
 
-test('client module registers both menus, the manager, and the footer entry', async () => {
+test('client module registers both menus, the manager, and the session actions', async () => {
   const code = await readFile(new URL('../client.js', import.meta.url), 'utf8')
   const menus = []
-  const footer = []
   const overlays = []
   const registrations = []
   let loaded
@@ -73,7 +72,6 @@ test('client module registers both menus, the manager, and the footer entry', as
       inject: (_name, callback) => callback(),
       register: (entry, component) => {
         registrations.push({ entry, component })
-        if (entry.name === 'sidebar.footer.action') footer.push(entry)
         if (entry.name === 'shell.overlay') overlays.push(entry)
         return () => {}
       },
@@ -84,16 +82,17 @@ test('client module registers both menus, the manager, and the footer entry', as
   }
   module.apply(ctx)
 
-  assert.deepEqual(menus.map(menu => menu.target).sort(), ['session', 'workspace'])
+  assert.deepEqual(menus.map(menu => menu.target).sort(), ['session', 'session', 'workspace'])
   assert.equal(overlays.length, 2)
-  assert.equal(footer.length, 1)
-  assert.equal(footer[0].id, 'dsh-session-cleaner.manage')
 
   // The session menu now covers every row, not only archived ones.
-  const sessionMenu = menus.find(menu => menu.target === 'session')
-  const actions = sessionMenu.resolve({ sessionId: 'session-aaaa', displayTitle: 'A' })
-  assert.equal(actions.length, 1)
-  assert.equal(actions[0].danger, true)
+  const sessionMenus = menus.filter(menu => menu.target === 'session')
+  assert.equal(sessionMenus.length, 2)
+  const deleteActions = sessionMenus[0].resolve({ sessionId: 'session-aaaa', displayTitle: 'A' })
+  assert.equal(deleteActions.length, 1)
+  assert.equal(deleteActions[0].danger, true)
+  const manageActions = sessionMenus[1].resolve({ sessionId: 'session-aaaa', displayTitle: 'A' })
+  assert.equal(manageActions.length, 1)
 
   const workspaceMenu = menus.find(menu => menu.target === 'workspace')
   const workspaceActions = workspaceMenu.resolve({ workspaceId: 'w1', displayTitle: 'W' })

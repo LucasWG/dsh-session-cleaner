@@ -5,6 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-4b6bfb)](https://github.com/deepseek-ai/deepseek-harness)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contribuindo)
+[![tests](https://github.com/LucasWG/dsh-session-cleaner/actions/workflows/ci.yml/badge.svg)](https://github.com/LucasWG/dsh-session-cleaner/actions/workflows/ci.yml)
 
 O Harness só sabe *arquivar* uma conversa: o histórico continua ocupando espaço no
 disco para sempre. Este plugin adiciona a opção que faltava — **Excluir

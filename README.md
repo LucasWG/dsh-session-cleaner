@@ -58,6 +58,21 @@ Para desinstalar:
 plugin_manager { action: "remove_bundle", target: "dsh-session-cleaner" }
 ```
 
+### Configuração
+
+O plugin funciona sem configuração. Se o seu perfil guarda o cache de projeções
+fora do padrão, aponte o diretório no `config` da linha do Loader:
+
+| Campo | Padrão | Efeito |
+|---|---|---|
+| `projectionCacheRoot` | `$DSH_HOME/storages/session_projcache` (ou `~/.dsh/storages/session_projcache`) | Raiz do cache de projeções cujos registros por sessão serão apagados |
+
+```yaml
+- id: dsh-session-cleaner
+  config:
+    projectionCacheRoot: /caminho/para/storages/session_projcache
+```
+
 ## Como usar
 
 1. **Arquive** a conversa que não quer mais (menu `…` → *Archive session*).

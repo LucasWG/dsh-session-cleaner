@@ -1,15 +1,17 @@
 /**
  * Host half of the DeepSeek Harness session cleaner.
  *
- * The Harness archives a session but keeps its log forever. This half exposes
- * one authenticated route that permanently removes an archived session and its
- * subagent sessions: the JSONL log directories, the projection-cache record,
- * and every sidebar reference (Workspace membership, archive set, pin set).
+ * The Harness archives a session but keeps its log forever, and deleting a
+ * Workspace only unregisters it: both leave conversation data on disk. This
+ * half exposes authenticated routes that permanently remove a session (and its
+ * subagent sessions) or a whole Workspace together with its sessions: the
+ * JSONL log directories, the projection-cache records, and every sidebar
+ * reference.
  *
  * Only public Host services are used: `ctx.sessionPersistence` for the stored
  * log location, `ctx.workspaceRegistry` for references, and `ctx.sessions` /
- * `ctx.agents` to refuse a session a running Agent still owns. No Harness
- * package is patched.
+ * `ctx.agents` to refuse work that is still running. No Harness package is
+ * patched.
  *
  * @module dsh-session-cleaner
  */
@@ -18,10 +20,19 @@ import { readdir, rm, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
-/** Exact path serving one permanent-deletion request. */
+/** Exact path serving one permanent session deletion. */
 export const DELETE_PATH = '/plugins/dsh-session-cleaner/delete'
 
-/** Largest accepted request body; the payload is one session id. */
+/** Exact path serving one Workspace-and-sessions deletion. */
+export const DELETE_WORKSPACE_PATH = '/plugins/dsh-session-cleaner/delete-workspace'
+
+/** Exact path serving a batch of permanent session deletions. */
+export const DELETE_MANY_PATH = '/plugins/dsh-session-cleaner/delete-many'
+
+/** Exact path listing the identities the persistence backend still stores. */
+export const STORED_PATH = '/plugins/dsh-session-cleaner/stored'
+
+/** Largest accepted request body; the payload is one identity. */
 const MAX_BODY_BYTES = 2048
 
 /** One physical Session log generation inside a session-owned directory. */
@@ -220,61 +231,108 @@ async function forgetProjectionCheckpoint(root, id) {
 }
 
 /**
- * Permanently remove one archived Session and its subagent Sessions.
- *
- * Admission: the Session must be archived, and neither it nor any subagent
- * Session below it may have a live Agent. Every planned layout is validated
- * before the first removal, so an unsafe or unsupported store changes
- * nothing.
+ * Archive one Session that still starts turns, so the archive admission gate
+ * stops every later model step before its log disappears. A Session that has
+ * work in progress is refused instead of stopped, because deleting is not a
+ * reason to discard someone's running job.
  * @param ctx - Host context.
- * @param sessionId - archived Session to remove.
- * @param options - optional projection-cache root.
+ * @param id - session identity.
+ */
+async function ensureArchived(ctx, id) {
+  const registry = ctx.get('workspaceRegistry')
+  if (registry.archivedSessionIds.includes(id)) return
+  try {
+    await registry.archiveSession(id)
+  } catch (error) {
+    if (error?.name === 'WorkspaceActiveSessionError') {
+      throw new CleanerError(
+        'session-active',
+        'the session has work in progress; stop it before deleting it',
+        { sessionId: id, activity: error.activity },
+      )
+    }
+    if (error?.name === 'WorkspaceUnknownSessionError') {
+      throw new CleanerError('session-not-found', 'the session is not stored in this Harness', { sessionId: id })
+    }
+    throw error
+  }
+}
+
+/**
+ * Refuse one Session tree whose Agent is still running a turn. An idle live
+ * Session is deletable: it is archived first, so the open tab cannot start a
+ * new turn against the removed log.
+ * @param ctx - Host context.
+ * @param ids - every Session the operation will remove.
+ */
+function assertNotRunning(ctx, ids) {
+  for (const id of ids) {
+    if (liveFacts(ctx, id).running) {
+      throw new CleanerError(
+        'session-running',
+        'the session still has a running turn; wait for it to stop',
+        { sessionId: id },
+      )
+    }
+  }
+}
+
+/**
+ * Permanently remove many Sessions and their subagent trees in one operation.
+ *
+ * Every root is archived first when needed (that is what prevents later
+ * turns), running work is refused before the first write, and every planned
+ * layout is validated before the first removal so an unsafe or unsupported
+ * store changes nothing. Ids the Host no longer stores are skipped.
+ * @param ctx - Host context.
+ * @param sessionIds - Sessions to remove.
+ * @param options - optional projection-cache root and pre-read headers.
  * @returns removal facts for the Client.
  */
-export async function deleteArchivedSession(ctx, sessionId, options = {}) {
-  if (typeof sessionId !== 'string' || sessionId.trim().length === 0 || sessionId.length > 512) {
-    throw new CleanerError('bad-request', 'a non-empty session id is required')
+export async function deleteSessions(ctx, sessionIds, options = {}) {
+  if (!Array.isArray(sessionIds) || sessionIds.length === 0) {
+    throw new CleanerError('bad-request', 'a non-empty list of session ids is required')
   }
-  if (sessionId.includes('\0')) throw new CleanerError('bad-request', 'the session id must not contain NUL')
+  if (sessionIds.length > 500) {
+    throw new CleanerError('bad-request', 'at most 500 sessions can be deleted at once')
+  }
+  const roots = []
+  const missing = []
+  for (const id of new Set(sessionIds)) {
+    if (typeof id !== 'string' || id.trim().length === 0 || id.length > 512 || id.includes('\0')) {
+      throw new CleanerError('bad-request', 'every session id must be a non-empty string without NUL')
+    }
+    roots.push(id)
+  }
   const persistence = ctx.get('sessionPersistence')
   const registry = ctx.get('workspaceRegistry')
   if (persistence === undefined || registry === undefined) {
     throw new CleanerError('unavailable', 'session persistence and the Workspace registry are not mounted')
   }
-  if (!registry.archivedSessionIds.includes(sessionId)) {
-    throw new CleanerError(
-      'session-not-archived',
-      'archive the session before deleting it permanently',
-      { sessionId },
-    )
-  }
-  const rootFacts = liveFacts(ctx, sessionId)
-  if (rootFacts.running) {
-    throw new CleanerError('session-running', 'the session still has a running turn; wait for it to stop', { sessionId })
-  }
-  if ((rootFacts.session || rootFacts.agent) && options.force !== true) {
-    throw new CleanerError(
-      'session-live',
-      'the session is still open in the running Harness; deleting it will invalidate that tab',
-      { sessionId, force: true },
-    )
-  }
-  const headers = await storedHeaders(ctx)
-  const descendants = subagentDescendants(headers, sessionId)
-  for (const id of descendants) {
-    const facts = liveFacts(ctx, id)
-    if (facts.running) {
-      throw new CleanerError('session-running', 'a subagent session still has a running turn', { sessionId: id })
+  const headers = options.headers ?? await storedHeaders(ctx)
+  const known = new Set(headers.map(item => item.id))
+  const existing = []
+  for (const id of roots) {
+    if (known.has(id) || liveFacts(ctx, id).session) {
+      existing.push(id)
+      continue
     }
-    if ((facts.session || facts.agent) && options.force !== true) {
-      throw new CleanerError(
-        'session-live',
-        'a subagent session is still open in the running Harness; deleting it will invalidate that tab',
-        { sessionId: id, root: sessionId, force: true },
-      )
+    // A damaged or unlisted header can still have a durable log; only an id
+    // with no log and no live Session counts as already gone.
+    if (await persistence.stat(id) !== undefined) existing.push(id)
+    else missing.push(id)
+  }
+  const targets = []
+  const seen = new Set()
+  for (const root of existing) {
+    for (const id of [...subagentDescendants(headers, root), root]) {
+      if (seen.has(id)) continue
+      seen.add(id)
+      targets.push(id)
     }
   }
-  const targets = [...descendants, sessionId]
+  assertNotRunning(ctx, targets)
+  for (const root of existing) await ensureArchived(ctx, root)
   const plan = []
   for (const id of targets) {
     plan.push({ id, directory: await planRemoval(ctx, id) })
@@ -297,12 +355,71 @@ export async function deleteArchivedSession(ctx, sessionId, options = {}) {
     )
   }
 
-  await forgetReferences(ctx, targets)
-  await Promise.all(targets.map(id => forgetProjectionCheckpoint(cacheRoot, id)))
+  const cleanup = [...targets, ...missing]
+  await forgetReferences(ctx, cleanup)
+  await Promise.all(cleanup.map(id => forgetProjectionCheckpoint(cacheRoot, id)))
   return {
-    deleted: plan.some(step => step.id === sessionId && step.directory !== null),
-    removedSessions: finished.length,
-    removedSubagents: descendants.length,
+    removedSessions: plan.filter(step => step.directory !== null).length,
+    removedSubagents: targets.length - existing.length,
+    hiddenIds: [...targets, ...missing],
+    skipped: missing.length,
+  }
+}
+
+/**
+ * Permanently remove one Session and its subagent Sessions.
+ * @param ctx - Host context.
+ * @param sessionId - Session to remove.
+ * @param options - optional projection-cache root.
+ * @returns removal facts for the Client.
+ */
+export async function deleteSession(ctx, sessionId, options = {}) {
+  if (typeof sessionId !== 'string' || sessionId.trim().length === 0 || sessionId.length > 512) {
+    throw new CleanerError('bad-request', 'a non-empty session id is required')
+  }
+  if (sessionId.includes('\0')) throw new CleanerError('bad-request', 'the session id must not contain NUL')
+  const result = await deleteSessions(ctx, [sessionId], options)
+  return {
+    deleted: result.removedSessions > 0,
+    removedSessions: result.removedSessions,
+    removedSubagents: result.removedSubagents,
+    hiddenIds: result.hiddenIds,
+  }
+}
+
+/**
+ * Permanently remove one Workspace registration together with every Session
+ * it accounts for. The project directory and its files are never touched.
+ * @param ctx - Host context.
+ * @param workspaceId - Workspace registration to remove.
+ * @param options - optional projection-cache root.
+ * @returns removal facts for the Client.
+ */
+export async function deleteWorkspace(ctx, workspaceId, options = {}) {
+  if (typeof workspaceId !== 'string' || workspaceId.trim().length === 0 || workspaceId.length > 512) {
+    throw new CleanerError('bad-request', 'a non-empty Workspace id is required')
+  }
+  const registry = ctx.get('workspaceRegistry')
+  if (registry === undefined) throw new CleanerError('unavailable', 'the Workspace registry is not mounted')
+  const workspace = registry.list().find(candidate => String(candidate.id) === workspaceId)
+  if (workspace === undefined) {
+    throw new CleanerError('workspace-not-found', 'the Workspace is not registered in this Harness', { workspaceId })
+  }
+  const ids = [...workspace.sessionIds]
+  if (ids.length === 0) {
+    await registry.delete(workspace.id)
+    return {
+      deleted: true, workspaceId, removedSessions: 0, removedWorkspaces: 1, hiddenIds: [],
+    }
+  }
+  const removed = await deleteSessions(ctx, ids, options)
+  await registry.delete(workspace.id)
+  return {
+    deleted: true,
+    workspaceId,
+    removedSessions: removed.removedSessions,
+    removedWorkspaces: 1,
+    hiddenIds: removed.hiddenIds,
   }
 }
 
@@ -363,9 +480,10 @@ function sendJson(response, status, body, headOnly = false) {
 function statusOf(code) {
   switch (code) {
     case 'bad-request': return 400
-    case 'session-live':
     case 'session-running':
-    case 'session-not-archived':
+    case 'session-active':
+    case 'session-not-found':
+    case 'workspace-not-found':
     case 'unsupported-backend':
     case 'unsafe-layout': return 409
     case 'unavailable': return 503
@@ -374,7 +492,33 @@ function statusOf(code) {
 }
 
 /**
- * Register the permanent-deletion route.
+ * Run one route body under the common method, parse, and failure handling.
+ * @param request - incoming HTTP request.
+ * @param response - outgoing HTTP response.
+ * @param operation - body-performing operation.
+ */
+async function answer(request, response, operation) {
+  if (request.method !== 'POST') {
+    sendJson(response, 405, { ok: false, code: 'method-not-allowed', message: 'use POST' })
+    return
+  }
+  try {
+    const body = await readJsonBody(request)
+    const result = await operation(body)
+    sendJson(response, 200, { ok: true, ...result })
+  } catch (error) {
+    const code = error instanceof CleanerError ? error.code : 'delete-failed'
+    const message = error instanceof Error ? error.message : String(error)
+    if (!(error instanceof CleanerError)) {
+      console.error('[dsh-session-cleaner] deletion failed:', error)
+    }
+    const details = error instanceof CleanerError ? error.details : {}
+    sendJson(response, statusOf(code), { ok: false, code, message, ...details })
+  }
+}
+
+/**
+ * Register the permanent-deletion routes.
  * @param ctx - Host context owning the web server.
  * @param config - optional Loader row configuration.
  */
@@ -384,30 +528,49 @@ export function apply(ctx, config) {
     kind: 'exact',
     path: DELETE_PATH,
     auth: 'required',
+    handler: (request, response) => answer(request, response, async body =>
+      await deleteSession(ctx, body?.sessionId, { projectionRoot })),
+  }), 'dsh-session-cleaner: delete route')
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: DELETE_WORKSPACE_PATH,
+    auth: 'required',
+    handler: (request, response) => answer(request, response, async body =>
+      await deleteWorkspace(ctx, body?.workspaceId, { projectionRoot })),
+  }), 'dsh-session-cleaner: delete workspace route')
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: DELETE_MANY_PATH,
+    auth: 'required',
+    handler: (request, response) => answer(request, response, async body =>
+      await deleteSessions(ctx, body?.sessionIds, { projectionRoot })),
+  }), 'dsh-session-cleaner: delete many route')
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: STORED_PATH,
+    auth: 'required',
     handler: async (request, response) => {
-      if (request.method !== 'POST') {
-        sendJson(response, 405, { ok: false, code: 'method-not-allowed', message: 'use POST' })
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        sendJson(response, 405, { ok: false, code: 'method-not-allowed', message: 'use GET' })
         return
       }
       try {
-        const body = await readJsonBody(request)
-        const sessionId = body?.sessionId
-        const result = await deleteArchivedSession(ctx, sessionId, {
-          projectionRoot,
-          force: body?.force === true,
-        })
-        sendJson(response, 200, { ok: true, ...result })
+        const persistence = ctx.get('sessionPersistence')
+        if (persistence === undefined) {
+          throw new CleanerError('unavailable', 'session persistence is not mounted')
+        }
+        const ids = (await persistence.list()).map(snapshot => snapshot.header.id)
+        sendJson(response, 200, { ok: true, ids }, request.method === 'HEAD')
       } catch (error) {
         const code = error instanceof CleanerError ? error.code : 'delete-failed'
-        const message = error instanceof Error ? error.message : String(error)
-        if (!(error instanceof CleanerError)) {
-          console.error('[dsh-session-cleaner] deletion failed:', error)
-        }
-        const details = error instanceof CleanerError ? error.details : {}
-        sendJson(response, statusOf(code), { ok: false, code, message, ...details })
+        sendJson(response, statusOf(code), {
+          ok: false,
+          code,
+          message: error instanceof Error ? error.message : String(error),
+        }, request.method === 'HEAD')
       }
     },
-  }), 'dsh-session-cleaner: delete route')
+  }), 'dsh-session-cleaner: stored ids route')
 }
 
 /** The web server is the only service needed at load; the rest are read per request. */

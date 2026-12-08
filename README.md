@@ -1,16 +1,23 @@
 # 🧹 DSH Session Cleaner
 
-**Exclua de verdade as sessões arquivadas do DeepSeek Harness.**
+**Exclua de verdade sessões e workspaces do DeepSeek Harness — uma, várias ou o workspace inteiro.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-4b6bfb)](https://github.com/deepseek-ai/deepseek-harness)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contribuindo)
 [![tests](https://github.com/LucasWG/dsh-session-cleaner/actions/workflows/ci.yml/badge.svg)](https://github.com/LucasWG/dsh-session-cleaner/actions/workflows/ci.yml)
 
-O Harness só sabe *arquivar* uma conversa: o histórico continua ocupando espaço no
-disco para sempre. Este plugin adiciona a opção que faltava — **Excluir
-permanentemente** — no menu de qualquer sessão arquivada, com confirmação e
-limpeza completa dos dados.
+O Harness só sabe *arquivar* uma conversa: o histórico continua no disco. E
+excluir um **Workspace** só remove o cadastro — as sessões dele viram linhas
+órfãs em “Desagrupado”. Este plugin adiciona o que falta:
+
+- 🗑️ **Excluir permanentemente** qualquer sessão, arquivada ou não.
+- 🧹 **Gerenciar sessões**: selecionar várias e excluir todas de uma vez.
+- 📁 **Excluir Workspace e sessões**: apaga o workspace e todas as conversas
+  dele, sem tocar na pasta do projeto.
+
+Tudo com confirmação, limpeza de referências e recuperação impossível — como
+uma exclusão de verdade deve ser.
 
 [English](#english) · [Instalação](#instalação) · [Como usar](#como-usar) · [O que é apagado](#o-que-é-apagado) · [Licença](#licença)
 
@@ -21,32 +28,31 @@ limpeza completa dos dados.
 Uma sessão arquivada some da barra lateral, mas continua em
 `~/.dsh/sessions/` com todo o histórico, e continua referenciada em
 `~/.dsh/storages/workspace.json`, no cache de projeções e no índice de busca.
-Em instalações com muitos meses de uso isso vira centenas de megabytes de
-conversas que você já decidiu não querer mais.
+Excluir um Workspace só apaga o registro: as sessões ficam em “Desagrupado” e
+os arquivos continuam ocupando espaço.
 
 O plugin não altera nenhum pacote do Harness. Ele usa apenas os serviços
-públicos do Host (`sessionPersistence`, `workspaceRegistry`, `sessions`) e uma
-rota autenticada própria.
+públicos do Host (`sessionPersistence`, `workspaceRegistry`, `sessions`) e rotas
+autenticadas próprias.
 
 > O Harness guarda as sessões **neste computador**; ele não sincroniza
-> conversas com a nuvem da DeepSeek. Por isso "apagar do PC" e "apagar do
-> Harness" são a mesma operação — e é exatamente isso que o plugin faz. O
-> histórico do site `chat.deepseek.com` é outra conta e não é afetado.
+> conversas com a nuvem da DeepSeek. “Apagar do PC” e “apagar do Harness” são a
+> mesma operação. O histórico do site `chat.deepseek.com` é outra conta e não é
+> afetado.
 
 ## Instalação
 
 Requisitos:
 
-- DeepSeek Harness com o backend de sessões **JSONL** (o padrão que acompanha o
-  produto).
+- DeepSeek Harness com o backend de sessões **JSONL** (o padrão do produto).
 - Gerenciador de plugins disponível (DSH 0.2.x).
-
-Instale pelo caminho absoluto da pasta — não copie arquivos para dentro do
-perfil:
 
 ```bash
 git clone https://github.com/LucasWG/dsh-session-cleaner.git
 ```
+
+Instale pelo caminho absoluto da pasta — não copie arquivos para dentro do
+perfil:
 
 ```
 plugin_manager { action: "install_bundle", target: "/caminho/para/dsh-session-cleaner" }
@@ -54,10 +60,9 @@ plugin_manager { action: "install_bundle", target: "/caminho/para/dsh-session-cl
 
 Ou, na interface: **Plug-ins → Instalar bundle → selecione esta pasta**.
 
-A interface recarrega sozinha; se o item de menu ainda não aparecer, atualize a
-página (F5).
-
-Para desinstalar:
+Depois de instalar (ou atualizar), **reinicie o Harness uma vez**: o Host guarda
+o bundle de plugins em memória, então a versão nova da interface só entra no
+próximo start. Para remover o plugin:
 
 ```
 plugin_manager { action: "remove_bundle", target: "dsh-session-cleaner" }
@@ -65,12 +70,12 @@ plugin_manager { action: "remove_bundle", target: "dsh-session-cleaner" }
 
 ### Configuração
 
-O plugin funciona sem configuração. Se o seu perfil guarda o cache de projeções
-fora do padrão, aponte o diretório no `config` da linha do Loader:
+Funciona sem configuração. Se o seu perfil guarda o cache de projeções fora do
+padrão:
 
 | Campo | Padrão | Efeito |
 |---|---|---|
-| `projectionCacheRoot` | `$DSH_HOME/storages/session_projcache` (ou `~/.dsh/storages/session_projcache`) | Raiz do cache de projeções cujos registros por sessão serão apagados |
+| `projectionCacheRoot` | `$DSH_HOME/storages/session_projcache` (ou `~/.dsh/storages/session_projcache`) | Raiz do cache cujos registros por sessão serão apagados |
 
 ```yaml
 - id: dsh-session-cleaner
@@ -80,35 +85,40 @@ fora do padrão, aponte o diretório no `config` da linha do Loader:
 
 ## Como usar
 
-1. **Arquive** a conversa que não quer mais (menu `…` → *Archive session*).
-2. Na barra lateral, abra **Ver opções** e escolha **Somente arquivado** (ou
-   *Todas as conversas (mostrar arquivadas)*).
-3. No menu `…` da sessão, escolha **Excluir permanentemente**.
-4. Leia o aviso e confirme em **Excluir permanentemente**.
+### Uma sessão (qualquer uma)
+
+No menu `…` da sessão — arquivada ou não — escolha **Excluir permanentemente** e
+confirme. Se a sessão não estiver arquivada, o plugin a arquiva antes de apagar:
+é isso que impede um turno novo de começar contra um log removido.
+
+### Várias sessões de uma vez
+
+Clique em **Gerenciar sessões** no pé da barra lateral. O diálogo lista as
+sessões com caixas de seleção, filtro **Arquivadas / Todas**, **Selecionar
+todas** e a contagem. Selecione o que não quer mais, clique em **Excluir N
+sessão(ões)…** e confirme.
 
 ```
-┌─────────────────────────────────────────────┐
-│ Excluir esta sessão permanentemente?        │
-│                                             │
-│ “Revisão do deploy” e suas sessões de       │
-│ subagente serão removidas deste computador.  │
-│ Não é possível desfazer.                    │
-│                                             │
-│ ┌─────────────────────────────────────────┐ │
-│ │ O histórico, as referências na barra    │ │
-│ │ lateral e as projeções em cache são     │ │
-│ │ apagados. Arquivos do projeto e anexos  │ │
-│ │ permanecem no disco.                    │ │
-│ └─────────────────────────────────────────┘ │
-│                     [ Cancelar ] [ Excluir ]│
-└─────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────┐
+│ Gerenciar sessões                                    ×   │
+│ Selecione as conversas que deseja excluir permanentemente.│
+│                                                          │
+│ (Arquivadas) (Todas)   Selecionar todas   Limpar   3 de 12│
+│ ┌──────────────────────────────────────────────────────┐ │
+│ │ ☑ Criar aimbot com REA        Desagrupado · Arquivada│ │
+│ │ ☑ Invadir site Talismã        REAX                   │ │
+│ │ ☐ Steam não está abrindo      MobileAuth             │ │
+│ └──────────────────────────────────────────────────────┘ │
+│                          [ Cancelar ] [ Excluir 2 … ]    │
+└──────────────────────────────────────────────────────────┘
 ```
 
-O item só aparece para sessões **arquivadas**. Se a sessão ainda estiver aberta
-no Harness em execução, o diálogo pede uma segunda confirmação
-(**Excluir mesmo assim**): a sessão arquivada não pode iniciar turnos, então o
-log não é reescrito — mas a aba aberta fica inválida e deve ser fechada. Um
-turno em execução nunca é interrompido: nesse caso o plugin recusa.
+### Um Workspace inteiro
+
+No menu `…` do workspace, escolha **Excluir espaço de trabalho e sessões…** e
+confirme. O plugin apaga todas as sessões daquele workspace (incluindo os
+subagentes) e remove o cadastro do workspace. **A pasta do projeto, os arquivos
+e os anexos não são tocados.**
 
 ## O que é apagado
 
@@ -119,8 +129,9 @@ turno em execução nunca é interrompido: nesse caso o plugin recusa.
 | Referências na barra lateral (Workspace, arquivadas, fixadas) | **removidas** |
 | Cache de projeções (título, metas, estatísticas) | **removido** |
 | Índice de busca | reconciliado na próxima leitura |
-| Anexos e imagens enviados | **mantidos** (são compartilhados entre conversas) |
-| Arquivos criados na pasta do projeto | **mantidos** |
+| Cadastro do Workspace (na exclusão de workspace) | **removido** |
+| Anexos e imagens enviados | **mantidos** (compartilhados entre conversas) |
+| Arquivos criados nas pastas dos projetos | **mantidos** |
 | Saídas grandes temporárias (*spill*) | mantidas até a limpeza automática do Harness |
 | Dados já enviados a telemetria/feedback | fora do alcance do plugin |
 
@@ -129,46 +140,50 @@ turno em execução nunca é interrompido: nesse caso o plugin recusa.
 
 ### O que *não* é apagado junto
 
-- **Forks** e **conversas laterais** da sessão: são conversas independentes e
-  continuam válidas.
+- **Forks** e **conversas laterais**: são conversas independentes.
 - **A pasta do Workspace** e qualquer arquivo que a conversa tenha criado nela.
 - **Anexos**: o armazenamento é endereçado por conteúdo e pode ser
   compartilhado com outras conversas.
 
-## Segurança
+## Segurança e comportamento
 
-- Só aceita sessões **arquivadas**. Uma sessão ainda aberta exige uma segunda
-  confirmação; um turno em execução sempre bloqueia a exclusão.
+- Toda sessão é **arquivada automaticamente** antes da exclusão. O portão de
+  arquivamento impede novos turnos, então um agente não escreve num log
+  removido.
+- **Turno em execução** ou **trabalho em andamento** (job/agendamento) recusa a
+  exclusão. O plugin nunca interrompe trabalho por conta própria.
 - Antes de apagar, o Host confere se o diretório é realmente uma pasta de
   sessão do backend JSONL (apenas `session.vN.jsonl[.zstd]` e `session.lock`).
   Qualquer arquivo inesperado cancela a operação inteira.
-- A rota usa a mesma autenticação de sessão das rotas `/api` do Harness
+- Sessões que o Host ainda mantém na memória depois de excluídas são **ocultadas
+  na interface na hora**; some de vez da lista do Host no próximo start.
+  Sessões-fantasma antigas (log já removido, linha ainda visível) também são
+  ocultadas automaticamente.
+- As rotas usam a mesma autenticação de sessão das rotas `/api`
   (`auth: 'required'`).
-- Backends sem arquivo por sessão (SQLite) são recusados com uma mensagem
-  clara, em vez de um "quase delete".
+- Backends sem arquivo por sessão (SQLite) são recusados com mensagem clara, em
+  vez de um “quase delete”.
 
 ## Solução de problemas
 
 | Sintoma | Causa provável |
 |---|---|
-| O item não aparece | A sessão não está arquivada, ou o bundle não carregou (atualize com F5). |
-| O diálogo pede "Excluir mesmo assim" | A sessão ainda está aberta no Host. Confirme de novo e feche a aba depois. |
-| "A sessão ainda tem um turno em execução" | Espere o turno terminar; o plugin nunca interrompe trabalho. |
-| "Este Harness usa um backend…" | O perfil usa `session-persistence-sqlite`; o plugin só limpa o backend JSONL. |
-| "Os arquivos da sessão não estão no formato esperado" | A pasta contém arquivos que o plugin não reconhece; nada foi apagado. |
-| A linha continua na lista | Recarregue a página; a lista é atualizada no Host, mas um cliente muito antigo pode manter o cache. |
-
-Os avisos do Host aparecem no log do processo que roda o `dsh`.
+| O botão **Gerenciar sessões** não aparece | O bundle não carregou; reinicie o Harness e recarregue a página. |
+| A linha some e volta no próximo start | O log foi apagado e o Host antigo ainda a tinha em memória; é só até reiniciar. |
+| “A sessão ainda tem um turno em execução” | Espere o turno terminar; o plugin nunca interrompe trabalho. |
+| “A sessão ainda tem trabalho em andamento” | Pare o job ou a tarefa agendada antes de excluir. |
+| “Este Harness usa um backend…” | O perfil usa `session-persistence-sqlite`; o plugin só limpa o backend JSONL. |
+| “Os arquivos da sessão não estão no formato esperado” | A pasta contém arquivos que o plugin não reconhece; nada foi apagado. |
 
 ## Perguntas frequentes
 
 **Isso apaga a conversa do site da DeepSeek?**
 Não. O Harness é local; o plugin remove os arquivos e referências deste
-computador. O histórico do site é uma conta separada.
+computador.
 
-**Por que preciso arquivar antes?**
-Arquivar é o único estado em que o Harness garante que a sessão não vai iniciar
-turnos. É a barreira que impede um agente de escrever num log removido.
+**Por que a opção aparece em qualquer sessão se só arquivadas são seguras?**
+Porque o plugin arquiva automaticamente antes de excluir. Você não precisa
+executar dois passos.
 
 **Consigo recuperar depois?**
 Não há lixeira. Só restaure um backup de `~/.dsh/` se tiver um.
@@ -179,60 +194,52 @@ do projeto pertencem a você, não ao log da conversa.
 
 **Funciona no Windows/macOS?**
 O código usa apenas APIs do Node. A remoção de um diretório com arquivo aberto
-pode falhar no Windows (erro `delete-failed`, nada é perdido); feche a aba ou
-reinicie o Harness e tente de novo. Foi testado em Linux com o DSH
-`0.2.3-alpha.3`.
+pode falhar no Windows (erro `delete-failed`, nada é perdido); reinicie o
+Harness e tente de novo. Testado em Linux com o DSH `0.2.3-alpha.3`.
 
 ## Como funciona
 
 ```
-cliente (menu + diálogo)          host (plugin)
-        │                              │
+cliente (menus + gerenciador)            host (plugin)
+        │                                    │
         │ POST /plugins/dsh-session-cleaner/delete
-        │ {sessionId}                  │
-        ├─────────────────────────────▶│ valida: arquivada? fechada?
-        │                              │ valida: diretório é do backend JSONL?
-        │                              │ apaga o diretório (filhos primeiro)
-        │                              │ remove referências + cache
-        │◀─────────────────────────────┤ {ok, removedSessions, …}
-        │ sessions.refresh()           │
+        │ POST /plugins/dsh-session-cleaner/delete-workspace
+        │ POST /plugins/dsh-session-cleaner/delete-many
+        ├───────────────────────────────────▶│ valida: turno rodando? trabalho ativo?
+        │                                    │ arquiva o que faltar
+        │                                    │ valida diretórios do backend JSONL
+        │                                    │ apaga logs (subagentes primeiro)
+        │                                    │ remove referências + cache
+        │◀───────────────────────────────────┤ {ok, hiddenIds, …}
+        │ oculta linhas + sessions.refresh() │
 ```
-
-Arquivos:
 
 | Arquivo | Papel |
 |---|---|
-| `index.js` | Metade Host: validação, remoção e rota autenticada |
-| `client.js` | Metade Client: item de menu, ícone e diálogo de confirmação |
+| `index.js` | Metade Host: validação, exclusão em lote, workspace e rotas autenticadas |
+| `client.js` | Metade Client: menus, gerenciador, diálogos e ocultação de fantasmas |
 | `cordis.patch.yml` | Insere a linha do plugin no perfil |
 | `locale/*.json` | Título e descrição na página Plug-ins (en, pt, es, zh) |
 | `test/index.test.js` | Testes do Host (`node --test`) |
 
 ## Limitações
 
-- Requer o backend JSONL. O backend SQLite não expõe um artefato por sessão,
-  então o plugin prefere recusar a apagar às cegas.
+- Requer o backend JSONL. O backend SQLite não expõe um artefato por sessão.
 - Anexos e arquivos do projeto não são removidos; veja a tabela acima.
-- O cache de projeções em memória só é descartado no próximo reinício do
-  Host; a linha some da interface imediatamente, mas o valor pode continuar
-  residente até lá.
-- Não há exclusão em massa na interface. Para muitas sessões, repita o menu de
-  cada uma (ou abra uma issue pedindo a seleção múltipla 💡).
+- A pasta do workspace nunca é apagada, por segurança.
+- Sessões vivas continuam na memória do Host até o próximo start; a interface
+  as oculta imediatamente, mas a lista interna só é corrigida ao reiniciar.
 
 ## Contribuindo
 
-Pull requests são bem-vindos! Este projeto usa apenas JavaScript, sem build:
+Pull requests são bem-vindos! Sem build, só JavaScript:
 
 ```bash
 node --test test/index.test.js
 ```
 
-Ideias de contribuição:
-
-- Seleção múltipla / "excluir todas as arquivadas".
-- Suporte ao backend SQLite (via API de persistência ou contribuição upstream).
-- Mais idiomas na interface.
-- Remoção de anexos órfãos com contagem de referências.
+Ideias: suporte ao backend SQLite, remoção de anexos órfãos com contagem de
+referências, mais idiomas, exclusão agendada.
 
 ## Licença
 
@@ -242,22 +249,17 @@ Ideias de contribuição:
 
 ## English
 
-**DSH Session Cleaner** permanently deletes archived DeepSeek Harness sessions
-that the product itself can only archive.
+**DSH Session Cleaner** permanently deletes DeepSeek Harness sessions and
+workspaces that the product itself can only archive or unregister.
 
-The Harness hides an archived session from the sidebar but keeps its full log
-under `~/.dsh/sessions/`, plus references in `~/.dsh/storages/workspace.json`
-and the projection cache. This plugin adds a **Delete permanently** row to the
-menu of every archived session and removes the log directory (including all
-format generations), subagent sessions, sidebar references, and the cached
-projections.
-
-**Install** the folder by absolute path with the plugin manager
-(`plugin_manager { action: "install_bundle", target: "/path/to/dsh-session-cleaner" }`),
-archive the session, open it from the archived filter, and choose **Delete
-permanently**. Only archived sessions are accepted; one that is still open in
-the running Harness needs a second confirmation, and a running turn is never
-interrupted. Forks, side conversations, uploaded attachments, and project files
-are kept. Requires the default JSONL session backend; there is no undo.
-
-Licensed under MIT. Issues and pull requests are welcome.
+It adds **Delete permanently** to every session menu (any session, archived or
+not), **Delete Workspace and sessions** to every workspace menu, and a bulk
+manager in the sidebar footer to select and delete several sessions at once.
+Before deleting, the Host archives the session (so no new turn can start), then
+removes the JSONL log directories (including subagent sessions), the
+projection-cache records, and every sidebar reference. Project folders,
+attachments, and files created by the conversation are kept. Running turns and
+background work are refused; sessions the running Host still holds in memory
+are hidden immediately and disappear from its list on the next start. Requires
+the default JSONL session backend. There is no undo. Licensed under MIT;
+issues and pull requests are welcome.
